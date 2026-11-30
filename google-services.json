@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "782278048612",
+    "project_id": "daybook-71af8",
+    "storage_bucket": "daybook-71af8.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:782278048612:android:d947fe20857387a6c25871",
+        "android_client_info": {
+          "package_name": "com.lilarai.daybook"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDPxX4kNqpR5hMlhDkhKonB5VVlFjP8SzE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

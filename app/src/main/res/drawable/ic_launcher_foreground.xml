@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- White open book left page -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M28,36 C38,33 48,37 54,41 L54,77 C48,73 38,69 28,72 Z" />
+
+    <!-- White open book right page -->
+    <path
+        android:fillColor="#EBF3FE"
+        android:pathData="M80,36 C70,33 60,37 54,41 L54,77 C60,73 70,69 80,72 Z" />
+
+    <!-- Book Spine center shading -->
+    <path
+        android:fillColor="#0C72EC"
+        android:pathData="M53,40 h2 v38 h-2 z" />
+
+    <!-- Page lines on left -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#0C72EC"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:pathData="M34,46 h12 M34,53 h14 M34,60 h10" />
+
+    <!-- Page lines on right -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#1565C0"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:pathData="M62,46 h12 M60,53 h14 M64,60 h10" />
+
+    <!-- Gold coin top right accent -->
+    <path
+        android:fillColor="#FFD54F"
+        android:pathData="M76,28 m-9,0 a9,9 0 1,0 18,0 a9,9 0 1,0 -18,0" />
+    <path
+        android:fillColor="#FFB300"
+        android:pathData="M76,28 m-6,0 a6,6 0 1,0 12,0 a6,6 0 1,0 -12,0" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="1.2"
+        android:pathData="M76,24 v8 M72,28 h8" />
+</vector>
