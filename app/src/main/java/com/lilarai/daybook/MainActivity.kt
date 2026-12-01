@@ -95,8 +95,8 @@ class MainActivity : FragmentActivity() {
                         onToggleTaskComplete = { task -> mainViewModel.toggleTaskComplete(task) },
                         onSaveTransaction = { tx -> mainViewModel.saveTransaction(tx) },
                         onDeleteTransaction = { id -> mainViewModel.deleteTransaction(id) },
-                        onTransfer = { fromAcc, toAcc, amt, part, dt ->
-                            mainViewModel.transferBetweenAccounts(fromAcc, toAcc, amt, part, dt)
+                        onTransfer = { fromAcc, toAcc, amt, part, dt, cat ->
+                            mainViewModel.transferBetweenAccounts(fromAcc, toAcc, amt, part, dt, cat)
                         },
                         onSaveBalanceSheetItem = { item -> mainViewModel.saveBalanceSheetItem(item) },
                         onDeleteBalanceSheetItem = { id -> mainViewModel.deleteBalanceSheetItem(id) },
@@ -222,8 +222,8 @@ class MainActivity : FragmentActivity() {
                         onToggleTaskComplete = { task -> mainViewModel.toggleTaskComplete(task) },
                         onSaveTransaction = { tx -> mainViewModel.saveTransaction(tx) },
                         onDeleteTransaction = { id -> mainViewModel.deleteTransaction(id) },
-                        onTransfer = { fromAcc, toAcc, amt, part, dt ->
-                            mainViewModel.transferBetweenAccounts(fromAcc, toAcc, amt, part, dt)
+                        onTransfer = { fromAcc, toAcc, amt, part, dt, cat ->
+                            mainViewModel.transferBetweenAccounts(fromAcc, toAcc, amt, part, dt, cat)
                         },
                         onSaveBalanceSheetItem = { item -> mainViewModel.saveBalanceSheetItem(item) },
                         onDeleteBalanceSheetItem = { id -> mainViewModel.deleteBalanceSheetItem(id) },

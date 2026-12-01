@@ -10,6 +10,7 @@ import com.lilarai.daybook.data.model.TaskItem
 import com.lilarai.daybook.data.model.TransactionItem
 import com.lilarai.daybook.data.model.TransactionType
 import com.lilarai.daybook.data.repository.DaybookRepository
+import com.lilarai.daybook.util.BalanceSheetTransferHelper
 import com.lilarai.daybook.util.NetworkMonitor
 import com.lilarai.daybook.util.TaskReminderScheduler
 import kotlinx.coroutines.Job
@@ -386,15 +387,25 @@ class MainViewModel @JvmOverloads constructor(
         if (!checkCanPerformMutation()) return
         val uid = currentUid ?: return
         viewModelScope.launch {
-            val tx = _uiState.value.transactions.find { it.id == txId }
+            val stateSnapshot = _uiState.value
+            val tx = stateSnapshot.transactions.find { it.id == txId }
             val transferId = tx?.transferId
-            val idsToDelete = if (!transferId.isNullOrBlank()) {
-                val paired = _uiState.value.transactions.filter { it.transferId == transferId }.map { it.id }
-                if (paired.isNotEmpty()) paired else listOf(txId)
+            val txsToDelete = if (!transferId.isNullOrBlank()) {
+                val paired = stateSnapshot.transactions.filter { it.transferId == transferId }
+                if (paired.isNotEmpty()) paired else listOfNotNull(tx)
             } else {
-                listOf(txId)
+                listOfNotNull(tx)
             }
-            val result = repository.deleteTransactionsAtomically(uid, idsToDelete)
+            val idsToDelete = if (txsToDelete.isNotEmpty()) txsToDelete.map { it.id } else listOf(txId)
+            val reversalUpdates = BalanceSheetTransferHelper.calculateDeleteReversalUpdates(
+                deletedTxs = txsToDelete,
+                balanceSheetItems = stateSnapshot.balanceSheetItems
+            )
+            val result = repository.deleteTransactionsAtomically(
+                uid = uid,
+                transactionIds = idsToDelete,
+                balanceSheetItemUpdates = reversalUpdates
+            )
             handleMutationResult(result, "Transaction deleted successfully")
         }
     }
@@ -422,34 +433,19 @@ class MainViewModel @JvmOverloads constructor(
         toAccount: String,
         amount: Double,
         particulars: String,
-        date: String
+        date: String,
+        category: String? = null
     ) {
         if (!checkCanPerformMutation()) return
         val uid = currentUid ?: return
         viewModelScope.launch {
-            val matchingItem = _uiState.value.balanceSheetItems.find {
-                it.particulars.trim().equals(toAccount.trim(), ignoreCase = true)
-            }
-            val balanceSheetUpdate = if (matchingItem != null) {
-                if (matchingItem.itemType == BalanceSheetItemType.ASSET) {
-                    matchingItem.copy(amount = matchingItem.amount + amount)
-                } else {
-                    matchingItem.copy(amount = max(0.0, matchingItem.amount - amount))
-                }
-            } else if (!toAccount.equals("Bank", ignoreCase = true) &&
-                !toAccount.equals("Cash", ignoreCase = true) &&
-                !toAccount.contains("Credit", ignoreCase = true)
-            ) {
-                BalanceSheetItem(
-                    id = UUID.randomUUID().toString(),
-                    itemType = BalanceSheetItemType.ASSET,
-                    particulars = toAccount.trim(),
-                    amount = amount,
-                    effectiveDate = if (date.length >= 10) date.take(10) else SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-                )
-            } else {
-                null
-            }
+            val balanceSheetPlan = BalanceSheetTransferHelper.calculateTransferBalanceSheetUpdates(
+                fromAccount = fromAccount,
+                toAccount = toAccount,
+                amount = amount,
+                date = date,
+                balanceSheetItems = _uiState.value.balanceSheetItems
+            )
 
             val result = repository.transferBetweenAccountsAtomically(
                 uid = uid,
@@ -458,7 +454,8 @@ class MainViewModel @JvmOverloads constructor(
                 amount = amount,
                 particulars = particulars,
                 date = date,
-                balanceSheetItemUpdate = balanceSheetUpdate
+                category = category,
+                balanceSheetPlan = balanceSheetPlan
             )
             handleMutationResult(result, "Transfer completed successfully")
         }

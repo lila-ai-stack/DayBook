@@ -13,6 +13,7 @@ import com.lilarai.daybook.data.model.TransactionType
 import com.lilarai.daybook.data.model.UserProfile
 import com.lilarai.daybook.data.remote.FirestoreRestService
 import com.lilarai.daybook.data.remote.FirestoreWrite
+import com.lilarai.daybook.util.TransferBalanceSheetPlan
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -192,12 +193,21 @@ class DaybookRepository(
         return deleteTransactionsAtomically(uid, listOf(transactionId))
     }
 
-    suspend fun deleteTransactionsAtomically(uid: String, transactionIds: List<String>): Result<Unit> {
-        if (transactionIds.isEmpty()) return Result.success(Unit)
+    suspend fun deleteTransactionsAtomically(
+        uid: String,
+        transactionIds: List<String>,
+        balanceSheetItemUpdates: List<BalanceSheetItem> = emptyList()
+    ): Result<Unit> {
+        if (transactionIds.isEmpty() && balanceSheetItemUpdates.isEmpty()) return Result.success(Unit)
         val token = getIdToken()
-        val writes = transactionIds.map { id ->
+        val writes = mutableListOf<FirestoreWrite>()
+        for (id in transactionIds) {
             val docPath = restService.buildResourceName(projectId, uid, "transactions", id)
-            FirestoreWrite.Delete(docPath)
+            writes.add(FirestoreWrite.Delete(docPath))
+        }
+        for (item in balanceSheetItemUpdates) {
+            val bsPath = restService.buildResourceName(projectId, uid, "balanceSheetItems", item.id)
+            writes.add(FirestoreWrite.Update(bsPath, item.toRestFields()))
         }
         return restService.executeCommit(projectId, token, writes)
     }
@@ -224,7 +234,9 @@ class DaybookRepository(
         amount: Double,
         particulars: String,
         date: String,
-        balanceSheetItemUpdate: BalanceSheetItem? = null
+        category: String? = null,
+        balanceSheetItemUpdate: BalanceSheetItem? = null,
+        balanceSheetPlan: TransferBalanceSheetPlan? = null
     ): Result<Unit> {
         val token = getIdToken()
         val transferId = UUID.randomUUID().toString()
@@ -234,8 +246,8 @@ class DaybookRepository(
         val tx1Particulars = if (particulars.isNotBlank()) "To $toAccount — Transfer: $particulars" else "To $toAccount — Transfer"
         val tx2Particulars = if (particulars.isNotBlank()) "From $fromAccount — Transfer: $particulars" else "From $fromAccount — Transfer"
 
-        val assetId = if (balanceSheetItemUpdate?.itemType == BalanceSheetItemType.ASSET) balanceSheetItemUpdate.id else null
-        val liabilityId = if (balanceSheetItemUpdate?.itemType == BalanceSheetItemType.LIABILITY) balanceSheetItemUpdate.id else null
+        val fallbackAssetId = if (balanceSheetItemUpdate?.itemType == BalanceSheetItemType.ASSET) balanceSheetItemUpdate.id else null
+        val fallbackLiabilityId = if (balanceSheetItemUpdate?.itemType == BalanceSheetItemType.LIABILITY) balanceSheetItemUpdate.id else null
 
         val tx1 = TransactionItem(
             id = tx1Id,
@@ -244,9 +256,10 @@ class DaybookRepository(
             particulars = tx1Particulars,
             transactionType = TransactionType.EXPENSE,
             amount = amount,
+            category = category?.trim()?.ifBlank { null },
             transferId = transferId,
-            assetItemId = assetId,
-            liabilityItemId = liabilityId
+            assetItemId = balanceSheetPlan?.fromAssetId ?: fallbackAssetId,
+            liabilityItemId = balanceSheetPlan?.fromLiabilityId ?: fallbackLiabilityId
         )
 
         val tx2 = TransactionItem(
@@ -257,8 +270,8 @@ class DaybookRepository(
             transactionType = TransactionType.INCOME,
             amount = amount,
             transferId = transferId,
-            assetItemId = assetId,
-            liabilityItemId = liabilityId
+            assetItemId = balanceSheetPlan?.toAssetId ?: fallbackAssetId,
+            liabilityItemId = balanceSheetPlan?.toLiabilityId ?: fallbackLiabilityId
         )
 
         val path1 = restService.buildResourceName(projectId, uid, "transactions", tx1.id)
@@ -269,9 +282,10 @@ class DaybookRepository(
             FirestoreWrite.Update(path2, tx2.toRestFields())
         )
 
-        if (balanceSheetItemUpdate != null) {
-            val bsPath = restService.buildResourceName(projectId, uid, "balanceSheetItems", balanceSheetItemUpdate.id)
-            writes.add(FirestoreWrite.Update(bsPath, balanceSheetItemUpdate.toRestFields()))
+        val bsUpdates = balanceSheetPlan?.balanceSheetUpdates ?: listOfNotNull(balanceSheetItemUpdate)
+        for (bsItem in bsUpdates) {
+            val bsPath = restService.buildResourceName(projectId, uid, "balanceSheetItems", bsItem.id)
+            writes.add(FirestoreWrite.Update(bsPath, bsItem.toRestFields()))
         }
 
         return restService.executeCommit(projectId, token, writes)

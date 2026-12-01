@@ -78,7 +78,7 @@ fun MainScreen(
     onToggleTaskComplete: (com.lilarai.daybook.data.model.TaskItem) -> Unit,
     onSaveTransaction: (com.lilarai.daybook.data.model.TransactionItem) -> Unit,
     onDeleteTransaction: (String) -> Unit,
-    onTransfer: (fromAcc: String, toAcc: String, amount: Double, particulars: String, date: String) -> Unit,
+    onTransfer: (fromAcc: String, toAcc: String, amount: Double, particulars: String, date: String, category: String?) -> Unit,
     onSaveBalanceSheetItem: (com.lilarai.daybook.data.model.BalanceSheetItem) -> Unit,
     onDeleteBalanceSheetItem: (String) -> Unit,
     onRedeemAsset: (asset: com.lilarai.daybook.data.model.BalanceSheetItem, amount: Double, destAcc: String, date: String) -> Unit,

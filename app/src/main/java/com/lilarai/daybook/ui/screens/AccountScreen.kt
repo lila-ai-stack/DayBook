@@ -150,7 +150,7 @@ fun AccountScreen(
     isOfflineMode: Boolean,
     onSaveTransaction: (TransactionItem) -> Unit,
     onDeleteTransaction: (String) -> Unit,
-    onTransfer: (fromAcc: String, toAcc: String, amount: Double, particulars: String, date: String) -> Unit
+    onTransfer: (fromAcc: String, toAcc: String, amount: Double, particulars: String, date: String, category: String?) -> Unit
 ) {
     val context = LocalContext.current
     var selectedSubTab by rememberSaveable { mutableIntStateOf(0) }
@@ -1169,10 +1169,21 @@ fun AccountScreen(
         // Account Transfer Dialog
         if (showTransferDialog) {
             AccountTransferDialog(
+                categories = categoryList,
                 balanceSheetItems = balanceSheetItems,
                 onDismiss = { showTransferDialog = false },
-                onTransfer = { fromAcc, toAcc, amount, particulars, date ->
-                    onTransfer(fromAcc, toAcc, amount, particulars, date)
+                onTransfer = { fromAcc, toAcc, amount, particulars, date, category ->
+                    if (!category.isNullOrBlank()) {
+                        val catDef = categoryList.find { it.name.equals(category, ignoreCase = true) }
+                        if (catDef != null) {
+                            val limit = categoryLimits[catDef.id] ?: catDef.defaultLimit
+                            val currentMonthStr = SimpleDateFormat("yyyy-MM", Locale.US).format(Date())
+                            val currentMonthExpenses = transactions.filter { !it.isCredit && it.timestamp.startsWith(currentMonthStr) }
+                            val spent = calculateCategorySpent(catDef, currentMonthExpenses) + amount
+                            BudgetAlertHelper.checkAndTriggerBudgetAlerts(context, catDef.name, limit, spent)
+                        }
+                    }
+                    onTransfer(fromAcc, toAcc, amount, particulars, date, category)
                     showTransferDialog = false
                 }
             )
@@ -1581,10 +1592,18 @@ private fun TransactionRowItem(
         )
 
         if (showDeleteConfirm) {
+            val deleteMessage = when {
+                transaction.transactionType == TransactionType.REDEMPTION ->
+                    "Are you sure you want to delete this redemption of ${AmountFormatter.formatCurrency(transaction.amount)}? The redeemed asset balance will be restored."
+                !transaction.transferId.isNullOrBlank() ->
+                    "Are you sure you want to delete this transfer of ${AmountFormatter.formatCurrency(transaction.amount)}? Both sides of the transfer and any linked asset/liability balance change will be reversed."
+                else ->
+                    "Are you sure you want to delete this transaction of ${AmountFormatter.formatCurrency(transaction.amount)}?"
+            }
             AlertDialog(
                 onDismissRequest = { showDeleteConfirm = false },
                 title = { Text("Delete Transaction?") },
-                text = { Text("Are you sure you want to delete this transaction of ${AmountFormatter.formatCurrency(transaction.amount)}?") },
+                text = { Text(deleteMessage) },
                 confirmButton = {
                     TextButton(onClick = {
                         showDeleteConfirm = false
@@ -1878,18 +1897,25 @@ private fun TransactionEditDialog(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AccountTransferDialog(
+    categories: List<BudgetCategoryDef>,
     balanceSheetItems: List<com.lilarai.daybook.data.model.BalanceSheetItem>,
     onDismiss: () -> Unit,
-    onTransfer: (fromAcc: String, toAcc: String, amount: Double, particulars: String, date: String) -> Unit
+    onTransfer: (fromAcc: String, toAcc: String, amount: Double, particulars: String, date: String, category: String?) -> Unit
 ) {
     var fromAccount by remember { mutableStateOf("Bank") }
     var toAccount by remember { mutableStateOf("Cash") }
     var amountText by remember { mutableStateOf("") }
     var particulars by remember { mutableStateOf("Account Transfer") }
+    var selectedCategory by remember { mutableStateOf("") }
     var date by remember { mutableStateOf(SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date())) }
 
     var expandedFrom by remember { mutableStateOf(false) }
     var expandedTo by remember { mutableStateOf(false) }
+    var expandedCategory by remember { mutableStateOf(false) }
+
+    val isDebitFromCashBook = fromAccount.equals("Bank", ignoreCase = true) ||
+        fromAccount.equals("Cash", ignoreCase = true) ||
+        fromAccount.contains("Credit", ignoreCase = true)
 
     val accountOptions = remember(balanceSheetItems) {
         val base = listOf("Cash", "Bank", "Credit Card")
@@ -1910,7 +1936,12 @@ private fun AccountTransferDialog(
         onConfirm = {
             val amt = amountText.toDoubleOrNull() ?: 0.0
             if (amt > 0 && fromAccount != toAccount) {
-                onTransfer(fromAccount, toAccount, amt, particulars.trim(), date.trim())
+                val categoryToSave = if (isDebitFromCashBook && selectedCategory.isNotBlank()) {
+                    selectedCategory.trim()
+                } else {
+                    null
+                }
+                onTransfer(fromAccount, toAccount, amt, particulars.trim(), date.trim(), categoryToSave)
             }
         }
     ) {
@@ -1989,6 +2020,55 @@ private fun AccountTransferDialog(
             leadingIcon = Icons.Default.Payments,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
         )
+
+        if (isDebitFromCashBook) {
+            if (categories.isNotEmpty()) {
+                ExposedDropdownMenuBox(
+                    expanded = expandedCategory,
+                    onExpandedChange = { expandedCategory = !expandedCategory }
+                ) {
+                    DayBookFormField(
+                        value = if (selectedCategory.isNotBlank()) selectedCategory else "Select Expense Category (Optional)",
+                        onValueChange = {},
+                        readOnly = true,
+                        label = "Expense Category (Budgeting)",
+                        placeholder = "Select category",
+                        leadingIcon = Icons.Default.Category,
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expandedCategory) },
+                        modifier = Modifier.menuAnchor()
+                    )
+                    ExposedDropdownMenu(
+                        expanded = expandedCategory,
+                        onDismissRequest = { expandedCategory = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("None (No Category)", fontSize = 13.sp, color = Color(0xFF64748B)) },
+                            onClick = {
+                                selectedCategory = ""
+                                expandedCategory = false
+                            }
+                        )
+                        categories.forEach { cat ->
+                            DropdownMenuItem(
+                                text = { Text(cat.name, fontSize = 13.sp) },
+                                onClick = {
+                                    selectedCategory = cat.name
+                                    expandedCategory = false
+                                }
+                            )
+                        }
+                    }
+                }
+            } else {
+                DayBookFormField(
+                    value = selectedCategory,
+                    onValueChange = { selectedCategory = it },
+                    label = "Expense Category (Optional)",
+                    placeholder = "e.g. Investment, Loan EMI (or add in Budgeting tab)",
+                    leadingIcon = Icons.Default.Category
+                )
+            }
+        }
 
         DayBookFormField(
             value = particulars,
