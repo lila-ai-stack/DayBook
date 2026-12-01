@@ -133,6 +133,7 @@ private data class BudgetCategoryDef(
 )
 
 private enum class DateFilterType(val displayName: String) {
+    TODAY("Today"),
     ALL("All Time"),
     THIS_WEEK("This Week"),
     THIS_MONTH("This Month"),
@@ -162,7 +163,7 @@ fun AccountScreen(
     var showSearchField by remember { mutableStateOf(false) }
     var previewReceiptUri by remember { mutableStateOf<String?>(null) }
 
-    var selectedDateFilter by remember { mutableStateOf(DateFilterType.ALL) }
+    var selectedDateFilter by remember { mutableStateOf(DateFilterType.TODAY) }
     var customStartDate by remember { mutableStateOf("") }
     var customEndDate by remember { mutableStateOf("") }
 
@@ -218,6 +219,10 @@ fun AccountScreen(
         val cal = Calendar.getInstance()
 
         val dateFiltered = when (selectedDateFilter) {
+            DateFilterType.TODAY -> {
+                val todayStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+                transactions.filter { it.timestamp.take(10) == todayStr }
+            }
             DateFilterType.ALL -> transactions
             DateFilterType.THIS_WEEK -> {
                 cal.set(Calendar.DAY_OF_WEEK, cal.firstDayOfWeek)
@@ -671,7 +676,11 @@ fun AccountScreen(
                                     isLoading -> CircularProgressIndicator(modifier = Modifier.align(Alignment.Center).padding(20.dp))
                                     filteredTransactions.isEmpty() -> {
                                         Text(
-                                            text = "No transactions recorded.",
+                                            text = if (selectedDateFilter == DateFilterType.TODAY && searchQuery.isBlank() && transactions.isNotEmpty()) {
+                                                "No transactions recorded for today."
+                                            } else {
+                                                "No transactions recorded."
+                                            },
                                             fontSize = 13.sp,
                                             color = Color(0xFF757575),
                                             modifier = Modifier.align(Alignment.Center).padding(24.dp)
